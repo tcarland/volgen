@@ -10,7 +10,7 @@
 #  @author  Timothy C. Arland <tcarland at gmail dot com>
 #
 PNAME=${0##*\/}
-VERSION="v26.11"
+VERSION="v26.12"
 
 author=
 target=
