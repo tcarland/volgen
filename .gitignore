@@ -28,7 +28,13 @@
 *.out
 *.app
 
+*.cert
+*.crt
+*.key
+*.pem
+
 *.sw*
+*.log
 .cache
 compile_flags.txt
 volgen
