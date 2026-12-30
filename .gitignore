@@ -38,3 +38,4 @@
 .cache
 compile_flags.txt
 volgen
+test/volgen_test

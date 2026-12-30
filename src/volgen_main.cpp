@@ -23,7 +23,9 @@
  **/
 #define _VOLGEN_MAIN_CPP_
 
+#include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <getopt.h>
 
@@ -60,29 +62,31 @@ void version()
 
 int main ( int argc, char **argv )
 {
-    std::string  curdir, target, voldir;
-    char         optChar;
-    char *       dirstr = nullptr;
+    std::string  curdir, target;
+    std::string  voldir = VOLGEN_ARCHIVEDIR;
+    int          optChar;
     long         volsz  = VOLGEN_VOLUME_MB;
     bool         debug  = false;
     bool         dogen  = true;
     bool         show   = false;
 
-    static struct option l_opts[] = { {"archive", required_argument, 0, 'a'},
-                                      {"debug",   no_argument, 0, 'd'},
-                                      {"help",    no_argument, 0, 'h'},
-                                      {"detail",  no_argument, 0, 'D'}, 
-                                      {"list",    no_argument, 0, 'L'}, 
-                                      {"size",    required_argument, 0, 's'},
-                                      {"version", no_argument, 0, 'V'}
+    static struct option l_opts[] = { {"archive", required_argument, nullptr, 'a'},
+                                      {"debug",   no_argument,       nullptr, 'd'},
+                                      {"help",    no_argument,       nullptr, 'h'},
+                                      {"detail",  no_argument,       nullptr, 'D'},
+                                      {"list",    no_argument,       nullptr, 'L'},
+                                      {"size",    required_argument, nullptr, 's'},
+                                      {"version", no_argument,       nullptr, 'V'},
+                                      {nullptr,   0,                 nullptr,  0 }
                                     };
     int optindx = 0;
 
-    while ( (optChar = ::getopt_long(argc, argv, "a:dDhLs:V", l_opts, &optindx)) != EOF )
+    while ( (optChar = ::getopt_long(argc, argv, "a:dDhLs:V", l_opts, &optindx)) != -1 )
     {
-        switch ( optChar ) {
+        switch ( optChar )
+        {
             case 'a':
-                dirstr = ::strdup(optarg);
+                voldir = optarg;
                 break;
             case 'd':
                 debug = true;
@@ -98,11 +102,23 @@ int main ( int argc, char **argv )
                 dogen = false;
                 break;
             case 's':
-                volsz = ::atoi(optarg);
+            {
+                char * endptr = nullptr;
+                errno = 0;
+                long parsed = std::strtol(optarg, &endptr, 10);
+                if ( errno != 0 || endptr == optarg || *endptr != '\0' || parsed <= 0 ) {
+                    std::cout << "volgen: Invalid volume size '" << optarg
+                              << "' (must be a positive integer in Mb)" << std::endl;
+                    return -1;
+                }
+                volsz = parsed;
                 break;
+            }
             case 'V':
                 version();
                 break;
+            default:
+                return -1;
         }
     }
 
@@ -128,16 +144,6 @@ int main ( int argc, char **argv )
             return -1;
         }
     }
-
-    if ( dirstr != nullptr ) {
-        voldir = dirstr;
-        ::free(dirstr);
-    } else {
-        voldir = VOLGEN_ARCHIVEDIR;
-    }
-
-    DirTree    tree;
-    VolumeList vols;
 
     curdir = VolGen::GetCurrentPath();
 
@@ -174,6 +180,7 @@ int main ( int argc, char **argv )
     if ( dogen && ::mkdir(voldir.c_str(), S_IRWXU|S_IRGRP|S_IXGRP|S_IROTH|S_IXOTH) < 0 ) {
         std::cout << "volgen: Error creating volgen archive dir '" << voldir << "' : "
             << strerror(errno) << std::endl;
+        return -1;
     }
 
     vgen.displayTree();

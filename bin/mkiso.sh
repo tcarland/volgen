@@ -110,7 +110,6 @@ while [ $# -gt 0 ]; do
             ;;
         *)
             path="$1"
-            shift
             ;;
     esac
     shift
@@ -131,7 +130,7 @@ if [ -z "$MKISOFS" ]; then
     fi
 fi
 
-if [[ -e $target && -z "$loop" ]]; then
+if [[ -e "$target" && -z "$loop" ]]; then
     if ask "Output image exists! Do you want to overwrite?" N; then
         echo "  Overwriting target image '$target'"
     else
@@ -147,12 +146,12 @@ fi
 if [ -n "$loop" ]; then
     echo " -> Loop Enabled, mounting ISO to $loop"
 
-    if [[ -e $loop && ! -d $loop ]]; then
+    if [[ -e "$loop" && ! -d "$loop" ]]; then
         echo "$PNAME Error, mount path already exists and is not a directory!"
         exit 3
     fi
-    if [[ ! -e $loop ]]; then
-        ( mkdir -p $loop )
+    if [[ ! -e "$loop" ]]; then
+        mkdir -p -- "$loop"
         rt=$?
         if [ $rt -ne 0 ]; then
             echo "$PNAME Error creating loopback mount path '$loop'"
@@ -165,29 +164,29 @@ fi
 
 echo " -> Using ISO Target of '$target'"
 
-cmd="$MKISOFS $MKISOARGS"
+cmd=("$MKISOFS" -pad -f -J)
 
 if [ $reset -eq 1 ]; then
-    cmd="$cmd -r"
+    cmd+=(-r)
 else
-    cmd="$cmd -R"
+    cmd+=(-R)
 fi
 if [ -n "$author" ]; then
-    cmd="$cmd -publisher '$author'"
+    cmd+=(-publisher "$author")
 fi
 
-cmd="$cmd -o $target $path"
+cmd+=(-o "$target" "$path")
 
 if [ -n "$loop" ]; then
-    cmd="mount -t iso9660 -o ro,loop=$loopdev $target $loop"
+    cmd=(mount -t iso9660 -o "ro,loop=$loopdev" "$target" "$loop")
 fi
 
 if [ $dryrun -eq 1 ]; then
     echo ""
-    echo "( $cmd )"
+    printf '( %s )\n' "${cmd[*]}"
     echo ""
 else
-    ( $cmd )
+    "${cmd[@]}"
     rt=$?
 fi
 
