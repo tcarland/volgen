@@ -1,6 +1,4 @@
-FROM ghcr.io/tcarland/tcalibcore:v26.10.10
-
-WORKDIR /opt
+FROM ghcr.io/tcarland/tcalibcore:v26.12.21
 
 USER root
 
@@ -10,4 +8,5 @@ RUN cd volgen && \
     source resources/volgen_release.env && \
     make && make clean
 
+WORKDIR /opt/volgen
 USER tdh

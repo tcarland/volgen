@@ -39,7 +39,7 @@ using namespace tcanetpp;
 
 namespace volgen {
 
-#define VOLGEN_VERSION       "v26.11.01"
+#define VOLGEN_VERSION       "v26.12.31"
 #define VOLGEN_LICENSE       "Copyright (c)2009-2026 Timothy C. Arland <tcarland@gmail.com>"
 
 #define VOLGEN_ARCHIVEDIR    ".volgen"
@@ -101,6 +101,9 @@ class VolGen {
     VolGen ( const std::string & path );
     ~VolGen();
 
+    VolGen ( const VolGen & )             = delete;
+    VolGen& operator= ( const VolGen & )  = delete;
+
     bool     read();
 
     void     displayTree();
@@ -110,6 +113,8 @@ class VolGen {
 
     void     generateVolumes ( const std::string & volpath );
     uint64_t getDirSize      ( const std::string & path );
+
+    const VolumeList&  getVolumes() const;
 
     void     setVolumeSize   ( size_t volsz );
     size_t   getVolumeSize() const;

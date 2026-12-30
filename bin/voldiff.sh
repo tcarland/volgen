@@ -4,8 +4,8 @@
 #
 #  @file    voldiff.sh
 #  @author  Timothy C. Arland <tcarland at gmail dot com>
-PNAME=${0##\/.*}
-VERSION="v26.11"
+PNAME=${0##*/}
+VERSION="v26.12"
 
 voldir=".volgen"
 prefix=
@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if [ ! -d $voldir ]; then
+if [ ! -d "$voldir" ]; then
     echo "$PNAME Error: volgen directory '$voldir' not found."
     echo " Run volgen first to create the metadata directory."
     exit 1
@@ -70,54 +70,56 @@ if [ -z "$prefix" ]; then
     exit 1
 fi
 
-mmw=$(ls . | grep -i "$prefix")
-vols=$(ls .volgen/ | grep "Volume_")
+mapfile -t mmw < <(ls -1 . | grep -i -- "$prefix")
+mapfile -t vols < <(ls -1 "$voldir" | grep -- "^Volume_")
 tsz=0
 
-for vol in $vols; do
-    items=$(ls -1 ".volgen/${vol}/")
+for vol in "${vols[@]}"; do
+    mapfile -t items < <(ls -1 "${voldir}/${vol}/")
 
-    for f in $items; do
-        saved[$f]="$vol"
+    for f in "${items[@]}"; do
+        saved["$f"]="$vol"
     done
 
-    size=$(du -L -m -c .volgen/${vol} | grep total 2>/dev/null | awk '{ print $1 }')
+    size=$(du -L -m -c -- "${voldir}/${vol}" 2>/dev/null | awk '/total$/ { print $1 }')
+    size=${size:-0}
     tsz=$((tsz + size))
 
-    printf " $vol  =  $size Mb\n"
-    sizes[$vol]=$size
+    printf " %s  =  %s Mb\n" "$vol" "$size"
+    sizes["$vol"]=$size
 done
 
 missing=()
 
-for dir in $mmw; do
-    if [ ! -d $dir ]; then
+for dir in "${mmw[@]}"; do
+    if [ ! -d "$dir" ]; then
         continue
     fi
-    if [ ! -v saved[$dir] ]; then
+    if [ ! -v saved["$dir"] ]; then
         missing+=("$dir")
     fi
 done
 
-ntotal=${#mmw}
+ntotal=${#mmw[@]}
 nsaved=${#saved[@]}
 nmissed=${#missing[@]}
 
-printf " ----------------- \n";
-printf " Total size:   : $tsz Mb \n\n";
-printf " Total items   : $ntotal \n";
-printf " Saved items   : $nsaved \n\n";
-printf " Missing items : $nmissed \n";
-printf " ----------------- \n";
+printf " ----------------- \n"
+printf " Total size:   : %s Mb \n\n" "$tsz"
+printf " Total items   : %s \n" "$ntotal"
+printf " Saved items   : %s \n\n" "$nsaved"
+printf " Missing items : %s \n" "$nmissed"
+printf " ----------------- \n"
 
 tsz=0
-for m in ${missing[@]}; do
-    size=$(du -L -m -c ./$m/ | grep total 2>/dev/null | awk '{ print $1 }')
-    printf " $m  [ $size Mb ] \n"
-    tsz=$(( $tsz + $size ))
+for m in "${missing[@]}"; do
+    size=$(du -L -m -c -- "./$m/" 2>/dev/null | awk '/total$/ { print $1 }')
+    size=${size:-0}
+    printf " %s  [ %s Mb ] \n" "$m" "$size"
+    tsz=$((tsz + size))
 done
 
-printf " ----------------- \n";
-printf " Total size missing: $tsz Mb\n";
+printf " ----------------- \n"
+printf " Total size missing: %s Mb\n" "$tsz"
 
 exit 0

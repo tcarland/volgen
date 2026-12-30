@@ -25,6 +25,7 @@ extern "C" {
 }
 
 #include <sys/stat.h>
+#include <filesystem>
 #include <iostream>
 #include <iomanip>
 
@@ -153,7 +154,7 @@ VolGen::read()
 }
 
 
-/**  Reset volume set */
+/**  Reset volume set and directory tree */
 void
 VolGen::reset()
 {
@@ -163,6 +164,7 @@ VolGen::reset()
         delete *vIter;
 
     _vols.clear();
+    _dtree.clear();
     _curv = nullptr;
 }
 
@@ -199,6 +201,16 @@ VolGen::readDirectory ( const std::string & path )
 
     if ( (dirp = ::opendir(path.c_str())) == nullptr )
         return false;
+
+    if ( _dtree.find(path) == nullptr )
+    {
+        DirTree::BranchNodeList branches;
+        if ( _dtree.insert(path, std::inserter(branches, branches.begin())) == nullptr ) {
+            std::cout << "Failed to insert path in DirTree " << path << std::endl;
+            ::closedir(dirp);
+            return false;
+        }
+    }
 
     while ( (dire = ::readdir(dirp)) != nullptr )
     {
@@ -323,6 +335,12 @@ VolGen::displayTree()
 void
 VolGen::createVolumes ( const std::string & path )
 {
+    if ( _volsz == 0 ) {
+        std::cout << "volgen::createVolumes() Error: volume size must be > 0"
+                  << std::endl;
+        return;
+    }
+
     DirTree::Node * node = _dtree.find(path);
 
     if ( node == nullptr ) {
@@ -347,8 +365,8 @@ VolGen::createVolumes ( const std::string & path )
 
         _dtree.depthFirstTraversal(nIter->second, dirsize);
 
-        float dmb = (dirsize.dsize / (1024 * 1024));
-        float vrt = (dmb / _volsz) * 100.0;
+        float dmb = static_cast<float>(dirsize.dsize) / (1024.0f * 1024.0f);
+        float vrt = (dmb / static_cast<float>(_volsz)) * 100.0f;
 
         if ( dirsize.fsize == 0 )
             continue;
@@ -391,8 +409,8 @@ VolGen::createVolumes ( const std::string & path )
         const FileNode & file = *fIter;
         VolumeItem       item;
 
-        float fmb = (file.getDiskSize() / (1024 * 1024));
-        float vrt = (fmb / _volsz) * 100.0;
+        float fmb = static_cast<float>(file.getDiskSize()) / (1024.0f * 1024.0f);
+        float vrt = (fmb / static_cast<float>(_volsz)) * 100.0f;
 
         if ( vrt > 95.0 ) {
             std::cout << "VolGen::createVolumes() WARNING: File is larger than volume size, skipping file: "
@@ -498,8 +516,10 @@ VolGen::generateVolumes ( const std::string & volgenpath )
                 std::string subdir = volpath;
                 subdir.append(lpath);
                 if ( ! FileUtils::IsDirectory(subdir) ) {
-                    if ( ::mkdir(subdir.c_str(), S_IRWXU|S_IRGRP|S_IXGRP|S_IROTH|S_IXOTH) < 0 )
-                        std::cout << "Error in mkdir '" << subdir << "'" << std::endl;
+                    std::error_code ec;
+                    if ( ! std::filesystem::create_directories(subdir, ec) && ec )
+                        std::cout << "Error in mkdir '" << subdir << "' : "
+                                  << ec.message() << std::endl;
                 }
             }
 
@@ -534,11 +554,20 @@ VolGen::getDirSize ( const std::string & path )
 }
 
 
+/**  Returns the generated volume list */
+const VolumeList&
+VolGen::getVolumes() const
+{
+    return _vols;
+}
+
+
 /**  Sets a fixed size of all volumes to be generated. */
 void
 VolGen::setVolumeSize ( size_t volsz )
 {
-    _volsz = volsz;
+    if ( volsz > 0 )
+        _volsz = volsz;
 }
 
 
@@ -590,16 +619,12 @@ VolGen::GetVolumeName ( size_t volsz )
 std::string
 VolGen::GetCurrentPath()
 {
-    std::string  path;
-    char         pname[TCANET_MEDSTRLINE];
-    size_t       psz = TCANET_MEDSTRLINE;
+    std::error_code ec;
+    auto cwd = std::filesystem::current_path(ec);
+    if ( ec )
+        return std::string();
 
-    if ( ::getcwd(&pname[0], psz) == nullptr )
-        return path;
-
-    path.assign(pname);
-
-    return path;
+    return cwd.string();
 }
 
 // -------------------------------------------------------------- //
@@ -630,7 +655,7 @@ VolGen::GetPathName ( const std::string & fqfn )
 }
 
 std::string
-VolGen::GetRelativePath ( const std::string & fqfn, 
+VolGen::GetRelativePath ( const std::string & fqfn,
                           const std::string & path )
 {
     std::string name, dir = path;
@@ -638,7 +663,10 @@ VolGen::GetRelativePath ( const std::string & fqfn,
     if ( ! StringUtils::EndsWith(dir, "/") )
         dir.append("/");
 
-    name = fqfn.substr(dir.length());
+    if ( StringUtils::StartsWith(fqfn, dir) )
+        name = fqfn.substr(dir.length());
+    else
+        name = fqfn;
 
     return name;
 }
